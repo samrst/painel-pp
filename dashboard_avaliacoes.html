@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel de Avaliações e Pendências — SENAI</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #164194;
+      --success: #16a34a;
+      --warn: #d97706;
+      --warn-bg: #fef3c7;
+      --danger: #dc2626;
+      --danger-bg: #fee2e2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: var(--card);
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+    select, input[type="checkbox"] { cursor: pointer; }
+    select {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+    }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      color: var(--text);
+      font-weight: 500;
+      margin-left: auto;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .top3-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .top3-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .top3-rank { font-size: 0.8rem; font-weight: 700; color: var(--primary); text-transform: uppercase; }
+    .top3-name { font-size: 1.05rem; font-weight: 700; margin: 4px 0; }
+    .top3-meta { font-size: 0.85rem; color: var(--muted); }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .kpi-value { font-size: 1.75rem; font-weight: 700; margin-top: 6px; }
+    .kpi.warn .kpi-value { color: var(--danger); }
+    .kpi.ok .kpi-value { color: var(--success); }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px 0; font-size: 1.05rem; }
+    .chart-wrap { position: relative; width: 100%; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+      color: var(--muted);
+      position: sticky;
+      top: 0;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.pending-row { background: var(--warn-bg); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-pend { background: var(--danger-bg); color: var(--danger); }
+    .table-scroll { max-height: 460px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Painel de Avaliações e Pendências</h1>
+        <div class="subtitle">Amostra de avaliações confirmadas pelo coordenador por Unidade / Curso</div>
+      </div>
+    </header>
+
+    <div class="controls">
+      <div>
+        <label for="unidadeSelect">Unidade:</label>
+        <select id="unidadeSelect"></select>
+      </div>
+      <div>
+        <label for="cursoSelect">Curso:</label>
+        <select id="cursoSelect"></select>
+      </div>
+      <div>
+        <label for="baseSelect">Base da Pendência:</label>
+        <select id="baseSelect">
+          <option value="homologados">Homologados PP − Confirmação</option>
+          <option value="tabulacao">Tabulação − Confirmação</option>
+          <option value="amostra">Amostra P.O − Confirmação</option>
+        </select>
+      </div>
+      <label class="checkbox-label">
+        <input type="checkbox" id="onlyPending" />
+        Mostrar apenas com pendência (&gt; 0)
+      </label>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">Amostra P.O</div><div class="kpi-value" id="kpiAmostra">0</div></div>
+      <div class="kpi"><div class="kpi-label">Homologados PP</div><div class="kpi-value" id="kpiHomologados">0</div></div>
+      <div class="kpi"><div class="kpi-label">% Amostra PP</div><div class="kpi-value" id="kpiPctPP">0%</div></div>
+      <div class="kpi"><div class="kpi-label">Tabulação</div><div class="kpi-value" id="kpiTabulacao">0</div></div>
+      <div class="kpi ok"><div class="kpi-label">Confirmadas</div><div class="kpi-value" id="kpiConfirmadas">0</div></div>
+      <div class="kpi warn"><div class="kpi-label">Pendência</div><div class="kpi-value" id="kpiPendencia">0</div></div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <h2>1. Amostra por Unidade (Confirmadas vs. Pendência)</h2>
+        <div class="chart-wrap" id="chartUnitWrap">
+          <canvas id="unitChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2. Amostra por Curso (Confirmadas vs. Pendência)</h2>
+        <div class="chart-wrap" id="chartCourseWrap">
+          <canvas id="courseChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h2>3. Ranking de Amostras — % Prova Prática 26.2</h2>
+        <div class="chart-wrap" id="chartRankWrap">
+          <canvas id="rankChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Detalhamento por Unidade / Curso</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Unidade</th>
+              <th>Curso</th>
+              <th class="num">Amostra P.O</th>
+              <th class="num">Homologados PP</th>
+              <th class="num">% Amostra PP</th>
+              <th class="num">Tabulação</th>
+              <th class="num">Confirmação Coordenador</th>
+              <th class="num">Pendência</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const rawData = [
+      { u: "SENAI Alagoinhas", c: "Técnico Em Automação Industrial", a: 18, h: 10, t: 10, f: 10 },
+      { u: "SENAI Alagoinhas", c: "Técnico Em Desenvolvimento De Sistemas", a: 42, h: 21, t: 21, f: 21 },
+      { u: "SENAI Alagoinhas", c: "Técnico Em Eletromecânica", a: 71, h: 10, t: 10, f: 10 },
+      { u: "SENAI Alagoinhas", c: "Técnico Em Eletrotécnica", a: 12, h: 6, t: 6, f: 6 },
+      { u: "SENAI Alagoinhas", c: "Técnico Em Logística", a: 23, h: 12, t: 12, f: 12 },
+      { u: "SENAI Alagoinhas", c: "Técnico Em Química", a: 14, h: 7, t: 7, f: 7 },
+      { u: "SENAI Camaçari", c: "Técnico Em Automação Industrial", a: 29, h: 22, t: 22, f: 22 },
+      { u: "SENAI Camaçari", c: "Técnico Em Desenvolvimento De Sistemas", a: 24, h: 15, t: 15, f: 15 },
+      { u: "SENAI Camaçari", c: "Técnico Em Eletromecânica", a: 39, h: 21, t: 21, f: 21 },
+      { u: "SENAI Camaçari", c: "Técnico Em Eletrotécnica", a: 8, h: 6, t: 6, f: 6 },
+      { u: "SENAI Camaçari", c: "Técnico Em Informática Para Internet", a: 72, h: 42, t: 42, f: 42 },
+      { u: "SENAI Camaçari", c: "Técnico Em Logística", a: 45, h: 38, t: 38, f: 38 },
+      { u: "SENAI Camaçari", c: "Técnico Em Qualidade", a: 16, h: 11, t: 11, f: 11 },
+      { u: "CFP CANDEIAS", c: "Técnico Em Eletrotécnica", a: 24, h: 7, t: 7, f: 7 },
+      { u: "CFP CANDEIAS", c: "Técnico Em Informática Para Internet", a: 46, h: 19, t: 19, f: 19 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Biotecnologia", a: 124, h: 52, t: 52, f: 52 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Desenvolvimento De Sistemas", a: 23, h: 16, t: 16, f: 16 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Eletrotécnica", a: 33, h: 12, t: 12, f: 12 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Informática Para Internet", a: 40, h: 17, t: 17, f: 17 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Logística", a: 15, h: 8, t: 8, f: 8 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Manutenção Automotiva", a: 10, h: 6, t: 6, f: 6 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Mecânica", a: 18, h: 4, t: 4, f: 4 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Mecatrônica", a: 93, h: 32, t: 32, f: 32 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Multimídia", a: 20, h: 8, t: 8, f: 8 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Petroquímica", a: 11, h: 5, t: 5, f: 5 },
+      { u: "SENAI CIMATEC", c: "Técnico Em Redes De Computadores", a: 23, h: 10, t: 10, f: 10 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Administração", a: 47, h: 9, t: 9, f: 9 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Automação Industrial", a: 92, h: 16, t: 16, f: 16 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Desenvolvimento De Sistemas", a: 98, h: 22, t: 22, f: 22 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Edificações", a: 7, h: 5, t: 4, f: 4 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Eletromecânica", a: 39, h: 13, t: 13, f: 13 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Eletrotécnica", a: 41, h: 8, t: 8, f: 8 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Informática Para Internet", a: 80, h: 10, t: 10, f: 10 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Logística", a: 35, h: 10, t: 10, f: 10 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Manutenção Automotiva", a: 27, h: 12, t: 12, f: 12 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Redes De Computadores", a: 9, h: 6, t: 6, f: 6 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Refrigeração E Climatização", a: 28, h: 9, t: 9, f: 9 },
+      { u: "SENAI Dendezeiros", c: "Técnico Em Segurança Do Trabalho", a: 16, h: 7, t: 7, f: 7 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Administração", a: 21, h: 17, t: 17, f: 17 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Desenvolvimento De Sistemas", a: 37, h: 29, t: 29, f: 29 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Eletromecânica", a: 47, h: 32, t: 32, f: 31 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Eletrotécnica", a: 28, h: 16, t: 16, f: 16 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Logística", a: 11, h: 7, t: 7, f: 7 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Manutenção Automotiva", a: 8, h: 8, t: 8, f: 8 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Mecatrônica", a: 36, h: 14, t: 14, f: 14 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Química", a: 7, h: 5, t: 5, f: 5 },
+      { u: "SENAI Feira de Santana", c: "Técnico Em Segurança Do Trabalho", a: 14, h: 11, t: 11, f: 11 },
+      { u: "SENAI ITED", c: "Técnico Em Administração", a: 59, h: 27, t: 27, f: 27 },
+      { u: "SENAI ITED", c: "Técnico Em Desenvolvimento De Sistemas", a: 46, h: 35, t: 35, f: 35 },
+      { u: "SENAI ITED", c: "Técnico Em Edificações", a: 5, h: 5, t: 5, f: 5 },
+      { u: "SENAI ITED", c: "Técnico Em Eletromecânica", a: 121, h: 46, t: 46, f: 46 },
+      { u: "SENAI ITED", c: "Técnico Em Eletrotécnica", a: 111, h: 67, t: 67, f: 67 },
+      { u: "SENAI ITED", c: "Técnico Em Logística", a: 65, h: 31, t: 31, f: 31 },
+      { u: "SENAI ITED", c: "Técnico Em Segurança Do Trabalho", a: 111, h: 68, t: 68, f: 68 },
+      { u: "SENAI Juazeiro", c: "Técnico Em Eletrotécnica", a: 8, h: 6, t: 6, f: 6 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Automação Industrial", a: 11, h: 10, t: 10, f: 10 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Desenvolvimento De Sistemas", a: 37, h: 18, t: 18, f: 18 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Eletromecânica", a: 18, h: 10, t: 10, f: 10 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Eletrotécnica", a: 27, h: 16, t: 16, f: 16 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Petroquímica", a: 7, h: 6, t: 6, f: 6 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Química", a: 15, h: 12, t: 12, f: 12 },
+      { u: "SENAI Lauro de Freitas", c: "Técnico Em Segurança Do Trabalho", a: 14, h: 12, t: 12, f: 12 },
+      { u: "CFP TEIXEIRA DE FREITAS", c: "Técnico Em Eletromecânica", a: 12, h: 11, t: 11, f: 11 },
+      { u: "SENAI Vitória da Conquista", c: "Técnico Em Desenvolvimento De Sistemas", a: 8, h: 7, t: 7, f: 7 }
+    ];
+
+    const unidadeSelect = document.getElementById("unidadeSelect");
+    const cursoSelect = document.getElementById("cursoSelect");
+    const baseSelect = document.getElementById("baseSelect");
+    const onlyPending = document.getElementById("onlyPending");
+    let unitChartInst = null;
+    let courseChartInst = null;
+    let rankChartInst = null;
+
+    const unidades = ["Todas", ...new Set(rawData.map(r => r.u))];
+    unidades.forEach(u => {
+      const opt = document.createElement("option");
+      opt.value = u;
+      opt.textContent = u;
+      unidadeSelect.appendChild(opt);
+    });
+
+    const cursos = ["Todos", ...new Set(rawData.map(r => r.c)).values()].sort((a, b) => a === "Todos" ? -1 : b === "Todos" ? 1 : a.localeCompare(b));
+    cursos.forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = c;
+      cursoSelect.appendChild(opt);
+    });
+
+    function getBaseValue(row, base) {
+      if (base === "homologados") return row.h;
+      if (base === "tabulacao") return row.t;
+      return row.a;
+    }
+
+    function render() {
+      const selUnidade = unidadeSelect.value;
+      const selCurso = cursoSelect.value;
+      const base = baseSelect.value;
+      const filterPend = onlyPending.checked;
+
+      const filtered = rawData
+        .map(r => ({
+          ...r,
+          pend: getBaseValue(r, base) - r.f,
+          pctPP: r.a > 0 ? (r.h / r.a) * 100 : 0
+        }))
+        .filter(r => (selUnidade === "Todas" || r.u === selUnidade))
+        .filter(r => (selCurso === "Todos" || r.c === selCurso))
+        .filter(r => (!filterPend || r.pend > 0));
+
+      // KPIs
+      const sum = (fn) => filtered.reduce((acc, r) => acc + fn(r), 0);
+      const totA = sum(r => r.a);
+      const totH = sum(r => r.h);
+      document.getElementById("kpiAmostra").textContent = totA;
+      document.getElementById("kpiHomologados").textContent = totH;
+      document.getElementById("kpiPctPP").textContent = (totA > 0 ? (totH / totA) * 100 : 0).toFixed(1) + "%";
+      document.getElementById("kpiTabulacao").textContent = sum(r => r.t);
+      document.getElementById("kpiConfirmadas").textContent = sum(r => r.f);
+      document.getElementById("kpiPendencia").textContent = sum(r => r.pend);
+
+      // Agregação por Unidade para o gráfico de % Prova Prática
+      const byUnit = {};
+      rawData
+        .filter(r => (selCurso === "Todos" || r.c === selCurso))
+        .forEach(r => {
+          if (!byUnit[r.u]) byUnit[r.u] = { u: r.u, a: 0, h: 0, f: 0 };
+          byUnit[r.u].a += r.a;
+          byUnit[r.u].h += r.h;
+          byUnit[r.u].f += r.f;
+        });
+
+      // Table
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = "";
+      filtered.forEach(r => {
+        const tr = document.createElement("tr");
+        if (r.pend > 0) tr.className = "pending-row";
+        tr.innerHTML = `
+          <td>${r.u}</td>
+          <td>${r.c}</td>
+          <td class="num">${r.a}</td>
+          <td class="num">${r.h}</td>
+          <td class="num">${r.pctPP.toFixed(1)}%</td>
+          <td class="num">${r.t}</td>
+          <td class="num">${r.f}</td>
+          <td class="num"><span class="badge ${r.pend > 0 ? "badge-pend" : "badge-ok"}">${r.pend}</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Helper para gráficos empilhados (Confirmadas vs Pendência)
+      function renderStackedChart(canvasId, wrapId, oldInst, labels, confData, pendData) {
+        const height = Math.max(240, labels.length * 28 + 70);
+        document.getElementById(wrapId).style.height = height + "px";
+        if (oldInst) oldInst.destroy();
+        const ctx = document.getElementById(canvasId).getContext("2d");
+        return new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              { label: "Confirmadas pelo Coordenador", data: confData, backgroundColor: "#164194" },
+              { label: "Pendência", data: pendData, backgroundColor: "#dc2626" }
+            ]
+          },
+          options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { stacked: true, beginAtZero: true },
+              y: { stacked: true }
+            },
+            plugins: { legend: { position: "top" } }
+          }
+        });
+      }
+
+      // 1. Gráfico por Unidade
+      const aggUnit = {};
+      filtered.forEach(r => {
+        if (!aggUnit[r.u]) aggUnit[r.u] = { f: 0, pend: 0 };
+        aggUnit[r.u].f += r.f;
+        aggUnit[r.u].pend += r.pend;
+      });
+      const unitLabels = Object.keys(aggUnit);
+      unitChartInst = renderStackedChart(
+        "unitChart", "chartUnitWrap", unitChartInst,
+        unitLabels,
+        unitLabels.map(u => aggUnit[u].f),
+        unitLabels.map(u => aggUnit[u].pend)
+      );
+
+      // 2. Gráfico por Curso
+      const aggCourse = {};
+      filtered.forEach(r => {
+        if (!aggCourse[r.c]) aggCourse[r.c] = { f: 0, pend: 0 };
+        aggCourse[r.c].f += r.f;
+        aggCourse[r.c].pend += r.pend;
+      });
+      const courseLabels = Object.keys(aggCourse);
+      courseChartInst = renderStackedChart(
+        "courseChart", "chartCourseWrap", courseChartInst,
+        courseLabels,
+        courseLabels.map(c => aggCourse[c].f),
+        courseLabels.map(c => aggCourse[c].pend)
+      );
+
+      // 3. Gráfico Ranking de Resultados (% Prova Prática por Unidade)
+      const ranked = Object.values(byUnit)
+        .map(x => ({ ...x, pct: x.a > 0 ? (x.h / x.a) * 100 : 0 }))
+        .sort((x, y) => y.pct - x.pct || y.h - x.h);
+      const rankHeight = Math.max(240, ranked.length * 30 + 70);
+      document.getElementById("chartRankWrap").style.height = rankHeight + "px";
+      if (rankChartInst) rankChartInst.destroy();
+      const rankCtx = document.getElementById("rankChart").getContext("2d");
+      rankChartInst = new Chart(rankCtx, {
+        type: "bar",
+        data: {
+          labels: ranked.map((x, i) => `${i + 1}º ${x.u}`),
+          datasets: [{
+            label: "% Resultado Prova Prática (Homologados PP / Amostra P.O)",
+            data: ranked.map(x => Number(x.pct.toFixed(1))),
+            backgroundColor: ranked.map(x => x.pct > 50 ? "#164194" : "#64748b")
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { beginAtZero: true, max: 100, ticks: { callback: v => v + "%" } }
+          },
+          plugins: {
+            legend: { position: "top" },
+            tooltip: { callbacks: { label: ctx => `${ctx.parsed.x}%` } }
+          }
+        }
+      });
+    }
+
+    unidadeSelect.addEventListener("change", render);
+    cursoSelect.addEventListener("change", render);
+    baseSelect.addEventListener("change", render);
+    onlyPending.addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>
